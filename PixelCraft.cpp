@@ -9,8 +9,11 @@
 #include <commdlg.h>
 #include <GL/freeglut.h>
 #include "BlockProcessing.h"
+#include <climits>
 #include <cmath>
+#include <cstdio>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -55,6 +58,7 @@ void chooseBlock(Point p) {
     refreshSelection({block.x, block.y});
 }
 
+#ifndef PIXELCRAFT_PORTABLE
 string readPath() {
     cout << "\nPNG path (Enter for sample.png): " << flush;
     string path;
@@ -64,55 +68,105 @@ string readPath() {
         path = path.substr(1, path.size() - 2);
     return path;
 }
+#endif
 
-string chooseImagePath() {
-    char path[32768] = {};
-    OPENFILENAMEA dialog = {};
+wstring choosePngPath(bool save) {
+    wchar_t path[32768] = L"";
+    if (save) lstrcpyW(path, L"pixelcraft-output.png");
+    OPENFILENAMEW dialog = {};
     dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = GetActiveWindow();
-    dialog.lpstrFilter = "PNG images (*.png)\0*.png\0All files (*.*)\0*.*\0";
+    dialog.lpstrFilter = L"PNG images (*.png)\0*.png\0";
     dialog.lpstrFile = path;
-    dialog.nMaxFile = sizeof(path);
-    dialog.lpstrTitle = "Open PNG image";
-    dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    return GetOpenFileNameA(&dialog) ? path : "";
+    dialog.nMaxFile = ARRAYSIZE(path);
+    dialog.lpstrDefExt = L"png";
+    dialog.lpstrTitle = save ? L"Save pixel art as PNG" : L"Open PNG image";
+    dialog.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER |
+                   (save ? OFN_OVERWRITEPROMPT : OFN_FILEMUSTEXIST);
+    bool accepted = save ? GetSaveFileNameW(&dialog) : GetOpenFileNameW(&dialog);
+    return accepted ? path : L"";
 }
 
-bool loadImage(const string& path) {
-    int width, height, components;
-    if (!stbi_info(path.c_str(), &width, &height, &components)) {
-        cerr << "Could not read PNG (maximum 4096 x 4096): " << path << "\n";
-        return false;
-    }
-    if (width > 4096 || height > 4096) {
-        cerr << "Image must be at most 4096 x 4096 pixels.\n";
-        return false;
-    }
-    unsigned char* bytes = stbi_load(path.c_str(), &width, &height, &components, 4);
-    if (!bytes) {
-        cerr << "Could not decode PNG: " << path << "\n";
-        return false;
-    }
+bool useDecodedImage(unsigned char* pixels, int width, int height) {
+    unique_ptr<unsigned char, decltype(&stbi_image_free)> bytes(pixels, stbi_image_free);
+    if (!bytes) return false;
     Image next;
     next.width = width;
     next.height = height;
     next.rgb.resize(width * height);
     bool transparent = false;
     for (size_t i = 0; i < next.rgb.size(); ++i) {
-        const unsigned char* pixel = bytes + 4 * i;
+        const unsigned char* pixel = bytes.get() + 4 * i;
         if (pixel[3] < 255) transparent = true;
         for (int channel = 0; channel < 3; ++channel)
             next.rgb[i][channel] = onWhite(pixel[channel], pixel[3]);
     }
-    if (transparent) next.rgba.assign(bytes, bytes + 4 * next.rgb.size());
-    stbi_image_free(bytes);
+    if (transparent) next.rgba.assign(bytes.get(), bytes.get() + 4 * next.rgb.size());
+    bytes.reset();
 
     image = move(next);
     artwork = makeArtwork(image, settings);
     stage = 0;
     status.clear();
     chooseBlock(examplePoint(image, settings.blockSize));
-    cout << "Loaded " << path << " (" << width << " x " << height << ")\n";
+    return true;
+}
+
+bool loadPngFile(FILE* file) {
+    if (!file) return false;
+    int width = 0, height = 0;
+    unsigned char* pixels = stbi_load_from_file(file, &width, &height, nullptr, 4);
+    fclose(file);
+    return useDecodedImage(pixels, width, height);
+}
+
+#ifdef PIXELCRAFT_PORTABLE
+bool loadEmbeddedSample() {
+    HRSRC resource = FindResourceW(nullptr, L"SAMPLE_PNG", MAKEINTRESOURCEW(10)); // RT_RCDATA
+    if (!resource) return false;
+    DWORD size = SizeofResource(nullptr, resource);
+    HGLOBAL data = LoadResource(nullptr, resource);
+    if (!data || size == 0 || size > INT_MAX) return false;
+    auto* png = static_cast<const unsigned char*>(LockResource(data));
+    if (!png) return false;
+    int width = 0, height = 0;
+    unsigned char* pixels = stbi_load_from_memory(png, static_cast<int>(size), &width, &height, nullptr, 4);
+    return useDecodedImage(pixels, width, height);
+}
+
+struct PngOutput {
+    FILE* file;
+    bool ok = true;
+};
+
+void writePngBytes(void* context, void* data, int size) {
+    auto& output = *static_cast<PngOutput*>(context);
+    output.ok = fwrite(data, 1, size, output.file) == static_cast<size_t>(size) && output.ok;
+}
+
+bool writeArtworkPng(const wstring& path) {
+    PngOutput output{_wfopen(path.c_str(), L"wb")};
+    if (!output.file) return false;
+    bool encoded = stbi_write_png_to_func(writePngBytes, &output, image.width, image.height, 3,
+                                         artwork.data(), image.width * 3) != 0;
+    bool closed = fclose(output.file) == 0;
+    return encoded && output.ok && closed;
+}
+
+bool saveImage() {
+    wstring path = choosePngPath(true);
+    if (path.empty()) return false;
+    bool saved = writeArtworkPng(path);
+    status = saved ? "PNG saved." : "Save failed. Choose a writable folder.";
+    return saved;
+}
+#else
+bool loadImage(const string& path) {
+    if (!loadPngFile(fopen(path.c_str(), "rb"))) {
+        cerr << "Could not read PNG (maximum 4096 x 4096): " << path << "\n";
+        return false;
+    }
+    cout << "Loaded " << path << " (" << image.width << " x " << image.height << ")\n";
     return true;
 }
 
@@ -123,6 +177,7 @@ bool saveImage() {
     cout << status << "\n";
     return ok;
 }
+#endif
 
 // All drawing and hit testing use top-left window coordinates.
 struct Rect {
@@ -625,8 +680,9 @@ void act(Action action, int amount = 0) {
             saveImage();
             return;
         case Action::Open: {
-            string path = chooseImagePath();
-            if (!path.empty() && !loadImage(path)) status = "Open failed. Previous image kept.";
+            wstring path = choosePngPath(false);
+            if (!path.empty() && !loadPngFile(_wfopen(path.c_str(), L"rb")))
+                status = "Open failed. Choose a PNG up to 4096 x 4096.";
             return;
         }
         case Action::Size:
@@ -710,12 +766,20 @@ void reshape(int w, int h) {
 }
 
 int main(int argc, char** argv) {
+#ifdef PIXELCRAFT_PORTABLE
+    if (!loadEmbeddedSample()) {
+        MessageBoxW(nullptr, L"PixelCraft could not load its built-in sample image.",
+                    L"PixelCraft", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+#else
     cout << "PixelCraft - PNG input only.\n";
     while (image.rgb.empty()) {
         string path = readPath();
         if (path.empty()) return 1;
         loadImage(path);
     }
+#endif
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB);
     glutInitWindowSize(min(1200, glutGet(GLUT_SCREEN_WIDTH) - 36),

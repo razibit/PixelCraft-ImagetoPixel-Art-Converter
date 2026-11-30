@@ -1,39 +1,120 @@
 # PixelCraft
 
-PixelCraft opens a PNG and shows the original beside a blocky version. The walkthrough beneath the images follows one outlined area from its source pixels to the color that fills it.
+**An interactive PNG-to-pixel-art converter and block inspector**
+
+CSE 402 · Computer Graphics & Image Processing Lab · Metropolitan University
+
+Rajib Dab (231-115-103) and Md Monsur Alam (231-115-104)
+
+PixelCraft displays the original image and its pixel-art result side by side. Select a block in either image to see which source pixels contribute, how their RGB values change, and where the final color is written.
+
+![PixelCraft with the football PNG on the left, its pixel-art result on the right, and the selected source block explained below](docs/screenshots/overview.png)
 
 ## Run on Windows
 
-Double-click `run.bat` and press Enter at the console prompt for the bundled `sample.png`. To start with another PNG, type its path. Quoted paths work. The app accepts images up to 4096 × 4096 pixels.
+On **64-bit Windows 10 or 11**, double-click `PixelCraft_Portable.exe` if you have the prebuilt file. The football sample opens automatically. The executable includes the sample, FreeGLUT, and the compiler runtime.
 
-To rebuild after a source edit, run `build.bat`. It uses C++17, OpenGL, and FreeGLUT. This computer has MinGW in `C:\mingw64`. On another computer, make the FreeGLUT headers and linker library available to g++, and put its DLL on PATH or beside the executable.
+To build the portable executable from a clone, use **MinGW-w64 x64 (UCRT)** with `g++`, `windres`, and the FreeGLUT headers and static library available to the toolchain. Run these commands from the repository root in PowerShell.
 
-## Try the worked example
+```powershell
+.\build-portable.bat
+.\PixelCraft_Portable.exe
+```
 
-1. The sample opens with 16 × 16 blocks and Average sampling. A gold outline marks the same block on both images. **Source block** enlarges that patch. Click a pixel in it to read its original PNG values, including the blend onto white where the pixel has transparency.
-2. Click **Next** to reach **Sample color**. The example at (160, 96) contains 256 pixels. Its red sum is 42,216, so the red output is 164 after integer division by 256. The complete average is **RGB (164, 125, 119)**.
-3. Click a pixel or use **Previous Pixel** and **Next Pixel** to inspect its addition. The right column keeps the finished average visible. Blocks larger than 16 pixels on either side offer tile buttons. Pixel steps still follow full image rows across tile boundaries.
-4. Click **Sample** in the toolbar to try Center on the same block. The marked source pixel at (168, 104) gives **RGB (186, 99, 85)**. Click **Sample** again to return to Average.
-5. Continue through **Color mode**, **Palette**, and **Fill block**. Try a different mode or palette using the toolbar. The last stage shows the enlarged source patch, the final color, and the block among its neighbors.
+For the console build, run `build.bat` then `run.bat`. Keep the FreeGLUT DLL on PATH and press Enter at the prompt to open `sample.png`.
 
-Click either main image to explore another block. Use the five stage names to jump directly to a calculation. Opening a different PNG starts a fresh example with the current processing settings.
+## Use the app
 
-## Controls
+| Control | Keyboard | What it does |
+|---|---|---|
+| **Open** | `O` | Load a local PNG up to 4096 × 4096. An unsuccessful import keeps the current image. |
+| **Block − / +** | `-` / `+` or `=` | Set the block size from 1 to 128 source pixels. |
+| **Sample** | `A` | Switch between Average and Center sampling. |
+| **Mode** | `C` | Cycle Full color, Grayscale, and Black-and-white. |
+| **Palette** | `P` | Cycle Off, Retro 64, and the Game Boy-inspired four-shade palette. |
+| **Grid** | `G` | Overlay the output block boundaries. |
+| **Save** | `S` | Export an RGB PNG at the input dimensions. The portable build lets you choose the destination. |
+| **Close** | `Esc` or `Q` | Exit. |
 
-| Control | Action |
+## Follow one block
+
+The two gold outlines mark the same source region. Use **Back**, **Next**, or the stage tabs to follow the calculation. The football sample starts on a 16 × 16 block at **(416, 272)**.
+
+| Stage | What the inspector shows |
 |---|---|
-| Toolbar − / + or keyboard `-` / `+` (`=` also works) | Change block size from 1 to 128 source pixels. The block containing the same source location stays selected. |
-| Sample / `A` | Switch between the average and the center source pixel. |
-| Mode / `C` | Cycle full color, grayscale, and black-and-white. |
-| Palette / `P` | Cycle Off, Retro 64, and Game Boy. |
-| Grid / `G` | Toggle output grid lines. |
-| Open / `O` | Choose a replacement PNG. A failed load keeps the current image. |
-| Save / `S` | Write the artwork at its original dimensions to `pixelcraft-output.png` in the working folder. Repeated saves replace that file. |
-| Esc, `Q`, or the window close button | Quit. |
+| **1 · Source block** | The enlarged patch, its bounds, the pixel count, and one pixel’s PNG values. |
+| **2 · Sample color** | The selected pixel’s contribution to the running RGB totals in Average mode, or the exact source coordinate in Center mode. |
+| **3 · Color mode** | The sampled RGB, any brightness or threshold calculation, and the resulting RGB. |
+| **4 · Palette** | The quantization bins or selected green shade and the final block color. |
+| **5 · Fill block** | A side-by-side view of the source patch and solid fill, plus a 3 × 3 neighborhood from the result. |
 
-## Code and materials
+![Average sampling inspector showing the running RGB additions and the finished average of 224, 136, 129](docs/screenshots/inspect-average.png)
 
-- `PixelCraft.cpp` loads the PNG, handles FreeGLUT events, draws both images and the walkthrough, and exports the artwork.
-- `BlockProcessing.h` contains the block bounds, white blending, sampling, color conversion, and palette math shared by the display and export.
-- `VIVA_GUIDE.md` explains the calculations and source reading order. `DEMO_SCRIPT.md` gives a short demonstration using the controls. The existing slides and silent recording show the earlier version.
-- `third_party/stb_image.h` and `stb_image_write.h` are by Sean Barrett and contributors. Their licenses are included in the headers. `sample.png` is the original illustration supplied with this project.
+In Average mode, click a pixel in the patch or use **Previous Pixel** and **Next Pixel** to step through the additions. Large blocks are divided into 16 × 16 inspection tiles, while the displayed average still uses the whole block.
+
+<details>
+<summary>More inspector screenshots</summary>
+
+**Center sampling.** The pixel at (424, 280) supplies RGB (228, 123, 117).
+
+![Center sampling inspector with the exact source coordinate and RGB swatch](docs/screenshots/inspect-center.png)
+
+**Grayscale.** Weighted brightness 162 becomes (162, 162, 162).
+
+![Color mode inspector showing the weighted brightness calculation](docs/screenshots/inspect-grayscale.png)
+
+**Game Boy palette.** Brightness 162 falls in the 128–191 range and selects the third shade.
+
+![Palette inspector with the four greens and the chosen shade outlined](docs/screenshots/inspect-palette.png)
+
+**Fill block.** The chosen RGB fills all 256 positions in the selected block.
+
+![Fill block inspector with the source patch, solid fill, and highlighted output neighborhood](docs/screenshots/inspect-fill.png)
+
+**PNG transparency.** A separate test image shows how a source pixel with partial opacity is blended onto white before sampling.
+
+![Source block inspector showing a translucent pixel’s RGBA values and the white-blend calculation](docs/screenshots/inspect-alpha.png)
+
+</details>
+
+## Compare the results
+
+Each comparison uses the same football image and changes one control. The default settings are **16 px · Average · Full color · Palette Off · Grid Off**.
+
+**Block size.** Larger blocks retain less detail. Partial blocks at the right and bottom use the pixels inside the image.
+
+![Same football image rendered with 8, 16, and 32 pixel blocks](docs/screenshots/block-size.png)
+
+**Sampling.** Average uses every pixel in the block. Center uses one pixel. On the selected block, the two methods give RGB **(224, 136, 129)** and **(228, 123, 117)** respectively.
+
+![Average and Center outputs at the same 16 pixel block size](docs/screenshots/sampling-methods.png)
+
+**Color mode.** Compare the sampled RGB, weighted grayscale, and the two-level threshold result.
+
+![Full color, grayscale, and black-and-white outputs](docs/screenshots/color-modes.png)
+
+**Palette.** Retro 64 maps each channel to one of four levels. The Game Boy-inspired palette maps brightness to one of four greens.
+
+![The same output with the palette off, Retro 64 applied, and the Game Boy palette applied](docs/screenshots/palettes.png)
+
+**Grid.** Turning it on reveals block boundaries. Both settings export the same PNG pixels.
+
+![The pixel-art image with the grid off on the left and on on the right](docs/screenshots/grid-overlay.png)
+
+## Implementation
+
+```text
+Read PNG → composite onto white → sample each block → apply color mode → apply palette → fill RGB output
+```
+
+| Operation | Rule |
+|---|---|
+| Block bounds | Snap the selected position down to a multiple of the block size on each axis. Clip the block to the image edges. |
+| Average | Sum each channel across the block, then divide by its actual pixel count using integer division. |
+| Center | Read the pixel at `(x + width / 2, y + height / 2)` using integer division. |
+| Color mode | Full color preserves RGB. Grayscale sets all channels to `Y = floor((77R + 150G + 29B + 128) / 256)`. Black-and-white uses 255 for `Y ≥ 128` and 0 otherwise. |
+| Palette | Off preserves the color-mode result. Retro 64 uses `85 × floor(channel / 64)`. Game Boy uses `floor(Y / 64)` to index four shades, using the RGB from the color-mode stage to calculate `Y`. |
+
+[`BlockProcessing.h`](BlockProcessing.h) contains the image processing. The inspector and output generation call the same block-color function. [`PixelCraft.cpp`](PixelCraft.cpp) handles the FreeGLUT window, OpenGL rendering, interaction, and PNG file I/O. The preview draws from the same RGB buffer that **Save** writes, so selection outlines and grid lines stay on screen.
+
+The football sample is an Adobe Stock preview supplied with the project. PNG I/O uses [stb](third_party), and the portable build includes the [FreeGLUT notice](third_party/freeglut-COPYING.txt).

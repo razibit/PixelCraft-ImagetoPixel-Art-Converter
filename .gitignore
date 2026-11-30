@@ -2,7 +2,9 @@
 *.pptx
 *.png
 !sample.png
+!/docs/screenshots/*.png
 *.pdf
+/build/
 
 # Keep project documentation under version control.
 *.md

@@ -1,0 +1,4 @@
+#include <winresrc.h>
+
+SAMPLE_PNG RCDATA "sample.png"
+FREEGLUT_LICENSE RCDATA "third_party/freeglut-COPYING.txt"
